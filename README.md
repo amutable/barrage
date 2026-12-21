@@ -473,3 +473,150 @@ The inline form creates a subclass under the hood via
 the same subclass, so deduplication works as usual. All values must
 be hashable. The generated type gets a readable name like
 `Database[url='postgres://localhost/test']`.
+
+## Virtual machines
+
+`barrage.vmspawn` boots a disk image with `systemd-vmspawn` and lets a
+test drive the guest. The guest has to run systemd 263 or newer, for the
+varlink interfaces this uses, and the host needs `systemd-vmspawn` 260 or
+newer.
+
+Here's a quick example:
+
+```python
+from barrage import MonitoredTestCase
+from barrage.vmspawn import VM
+
+class BootTests(MonitoredTestCase):
+    @classmethod
+    async def setUpClass(cls) -> None:
+        await super().setUpClass()
+        cls.vm, _ = await cls.monitor_async_context(VM("build/image.raw"))
+
+    async def test_is_running(self) -> None:
+        result = await self.vm.run(["systemctl", "is-system-running"])
+        self.assertEqual(result.stdout, "running\n")
+
+    async def test_survives_a_reboot(self) -> None:
+        await self.vm.write_text("/var/tmp/marker", "hello")
+        await self.vm.reboot()
+        self.assertEqual(await self.vm.read_text("/var/tmp/marker"), "hello")
+```
+
+The VM has finished booting when `setUpClass` returns. If it dies while
+tests run, they are cancelled and the rest are skipped just like anything
+`MonitoredTestCase` monitors. It boots an ephemeral copy of the image
+unless told otherwise.
+
+Settings for one VM are keyword arguments:
+
+```python
+VM("build/image.raw", ram="4G", tpm=False, credentials={"system.hostname": "node-1"},
+   cmdline=["systemd.log_level=debug"], vmspawn_args=["--image-format=qcow2"])
+```
+
+What a test can do with it:
+
+| Method | What it does |
+|---|---|
+| `run(cmd)` | Run a command in the guest. Returns its exit status and what it printed. |
+| `read_text()`, `write_text()`, `read_bytes()`, `write_bytes()` | Files in the guest. |
+| `mkdir()`, `listdir()`, `exists()`, `unlink()`, `rmdir()`, `rename()` | More files in the guest. |
+| `journal(units=..., limit=...)` | The newest journal entries, all or of some units. `barrage.systemd.journal_text()` makes them lines. |
+| `start_unit()`, `wait_for_unit()`, `describe_unit()` | Start a unit, wait for one, look at one. |
+| `reboot()` | Reboot and wait for the new boot. |
+| `call(method, parameters)`, `more()` | Call any varlink method of a guest service. |
+| `ssh_command()` | The ssh command line for this guest, for when ssh itself matters. |
+| `wait()` | For a guest that ends by itself. Returns its exit status. |
+| `journal_path`, `console_path` | The guest's journal and console on the host, there even when the guest hangs or dies. |
+
+`run()` starts the command as a transient unit and collects what that
+unit logged. So stdout and stderr arrive as one stream, `stderr` is
+`None`, and the journal's handling of lines applies, which drops empty
+ones. There is no stdin, and a command that prints more than the journal
+hands out in one go raises rather than return part of it. For a real
+session with real pipes, run ssh itself:
+
+```python
+await barrage.run([*vm.ssh_command(), "echo", "hello"], stdout=PIPE)
+```
+
+A guest that ends by itself, for example with `SuccessAction=exit` on a
+unit, is booted with `expect_exit=True`. That does not wait for it to boot,
+and `wait()` returns its status:
+
+```python
+async with VM("build/image.raw", expect_exit=True) as vm:
+    self.assertEqual(await vm.wait(timeout=600), 0)
+```
+
+Mind that leaving an `async with VM(...)` block does not stop the guest, it
+waits for the guest to end. Call `vm.terminate()` at the end of the block to
+stop it. A block that raises stops it, and so does the end of a test class
+that booted it with `monitor_async_context()`.
+
+### How the guest is reached
+
+There are two ways to reach the guest.
+
+```python
+from barrage.vmspawn import VM, ssh_transport, varlink_http_transport
+
+VM("build/image.raw")                                      # ssh_transport, the default
+VM("build/image.raw", transport=varlink_http_transport)    # an image without an ssh server
+```
+
+- `ssh_transport` uses the key vmspawn generates and the ssh server the
+  guest runs on vsock. It works on a stock systemd based image that has an ssh server.
+- `varlink_http_transport` uses `varlink-httpd`, systemd's HTTP bridge for
+  varlink, and needs `varlinkctl-http` on the host. The image has to ship
+  `varlink-httpd` and enable systemd's varlink sftp units.
+
+### Adapting it to an image
+
+Subclass `VM` to customize further. An image without an ssh server
+might change the default transport:
+
+```python
+class AppVM(VM):
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        kwargs.setdefault("transport", varlink_http_transport)
+        kwargs.setdefault("tpm", True)
+        super().__init__(*args, **kwargs)
+```
+
+This is a simple example, but you could go much further.
+
+### Machines barrage did not start
+
+The methods in the table come from `barrage.systemd.Machine`, which `VM`
+inherits. A machine started some other way, such as a cloud instance, could be
+a subclass of `Machine` that starts it and sets its transport. Everything in
+the table earlier then works on it. Its `__aexit__` blocks while the machine
+lives, so that `monitor_async_context()` notices when it dies:
+
+```python
+from contextlib import AsyncExitStack
+from typing import Self
+
+from barrage.systemd import Machine, SshTransport
+
+class CloudInstance(Machine):
+    def __init__(self, image: str) -> None:
+        super().__init__()
+        self.image = image
+
+    async def __aenter__(self) -> Self:
+        # Deletes the instance if it does not boot, as __aexit__ does not run then
+        async with AsyncExitStack() as stack:
+            self.address = await create_instance(self.image)
+            stack.push_async_callback(delete_instance, self.address)
+            self.transport = SshTransport(["ssh", f"root@{self.address}"])
+            await self.wait_for_boot(timeout=600)
+            self._cleanup = stack.pop_all()
+        return self
+
+    async def __aexit__(self, *exc_info: object) -> None:
+        async with self._cleanup:
+            await instance_stopped(self.address)  # returns or raises when it dies
+```
