@@ -2,5 +2,24 @@
 root = "."
 tine = "tine"
 
+[commands.check]
+description = "run the linters and type checkers"
+steps = [["buck", "test", "//:codespell", "//:mypy", "//:ruff-check", "//:ruff-format", "//:ty"]]
+
+[commands.fmt]
+description = "format and fix the source tree"
+cwd = "."
+steps = [["buck", "run", "//:fmt"]]
+
+[commands.test]
+description = "run every check and test"
+steps = [["buck", "test", "//..."]]
+
+[commands.unittest]
+description = "run barrage's own tests, or only the ones named, e.g. test_sftp.py::TestClient"
+cwd = "."
+# Pass any arguments on to barrage. --test-arg needs a value, so only add it when there are some.
+script = 'exec bin/tine buck test //:unittest ${1:+-- --test-arg "$@"}'
+
 [github]
 repository = "amutable/barrage"

@@ -8,11 +8,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Commands
 
-- **Check (format, lint, spell, type-check):** `just check`
-- **Auto-format:** `just fmt`
-- **Run all tests:** `just test`
-- **Run specific tests:** `python3 -m barrage tests/test_framework.py` or `python3 -m barrage tests/test_framework.py::TestClassName::test_method`
-- **Run mypy only:** `mypy ./barrage ./tests`
+The tools come from a pinned box that `bin/tine` builds, so nothing has to be installed on the host.
+
+- **Run every check and test:** `bin/tine test`
+- **Check (format, lint, spell, type-check):** `bin/tine check`
+- **Auto-format:** `bin/tine fmt`
+- **Run all unit tests:** `bin/tine unittest`
+- **Run specific tests:** `bin/tine unittest test_framework.py` or `bin/tine unittest test_framework.py::TestClassName::test_method`,
+  with paths relative to `tests/`
+- **Run one check only:** `bin/tine buck test //:mypy`
+- **Open a shell in the box:** `bin/tine box`
 
 ## Architecture
 

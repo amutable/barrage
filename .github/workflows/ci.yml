@@ -22,7 +22,7 @@ jobs:
         uses: ./tine/.github/actions/gh-runner-setup
 
       - name: Check code quality
-        run: bin/tine buck run //:dev.box -- just check
+        run: bin/tine check
 
       - name: Run tests
-        run: bin/tine buck run //:dev.box -- just test
+        run: bin/tine unittest
