@@ -14,21 +14,15 @@ jobs:
     steps:
       # git ls-remote https://github.com/actions/checkout v5
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd
-      # follows systemd CI hash
-      - uses: systemd/mkosi@66d51024b7149f40be4702e84275c936373ace97
 
-      - name: Configure mkosi box
-        run: |
-          tee mkosi.local.conf <<EOF
-          [Build]
-          ToolsTreeDistribution=fedora
-          EOF
+      - name: Check out the pinned tine
+        run: bin/tine help
 
-      - name: Create mkosi box
-        run: mkosi -f box -- true
+      - name: Set up the runner
+        uses: ./tine/.github/actions/gh-runner-setup
 
       - name: Check code quality
-        run: mkosi box -- just check
+        run: bin/tine buck run //:dev.box -- just check
 
       - name: Run tests
-        run: mkosi box -- just test
+        run: bin/tine buck run //:dev.box -- just test
