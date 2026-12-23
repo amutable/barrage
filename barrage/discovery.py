@@ -512,7 +512,7 @@ def _find_test_functions(
         if getattr(obj, "__test__", True) is False:
             continue
         functions.append(obj)
-    return sorted(functions, key=lambda f: f.__name__)
+    return functions
 
 
 def _find_named_function(
