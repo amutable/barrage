@@ -568,6 +568,25 @@ class TestSkip(AsyncTestCase, concurrent=True):
         self.assertEqual(len(result.skipped), 1)
         self.assertEqual(result.skipped[0].message, "runtime skip")
 
+    async def test_skip_reasons_in_report(self) -> None:
+        class _Inner(AsyncTestCase, concurrent=True):
+            __test__ = False
+
+            async def test_a(self) -> None:
+                self.skipTest("no coffee")
+
+            async def test_b(self) -> None:
+                self.skipTest("no coffee")
+
+            async def test_c(self) -> None:
+                self.skipTest("too early")
+
+        result = await _run(_Inner)
+        report = result.format_report()
+        self.assertIn("Skipped 2 test(s): no coffee\n", report)
+        self.assertIn("Skipped 1 test(s): too early\n", report)
+        self.assertNotIn("no coffee", result.format_report(verbosity=0))
+
     async def test_skip_in_setup_class(self) -> None:
         class _Inner(AsyncTestCase, concurrent=True):
             __test__ = False
