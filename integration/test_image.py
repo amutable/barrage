@@ -142,13 +142,19 @@ class TestImageVarlinkHttp(_ImageTests):
 
 
 class TestReboot(MonitoredTestCase):
+    TRANSPORT: ClassVar[str] = "ssh"
+
     async def test_reboot(self) -> None:
-        vm, _ = await self.monitor_async_context(make_vm())
+        vm, _ = await self.monitor_async_context(make_vm(self.TRANSPORT))
         before = await vm.boot_id()
         await vm.write_text("/var/tmp/barrage-marker", "kept")
         await vm.reboot()
         self.assertNotEqual(await vm.boot_id(), before)
         self.assertEqual(await vm.read_text("/var/tmp/barrage-marker"), "kept")
+
+
+class TestRebootVarlinkHttp(TestReboot):
+    TRANSPORT = "varlink-http"
 
 
 EXIT_UNIT = """\
