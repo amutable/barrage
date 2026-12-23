@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: MIT
+
+load("@tine//cargo:defs.bzl", "cargo")
+load("@tine//distribution:defs.bzl", "distribution")
+load("@tine//git:defs.bzl", "git")
+load("@tine//image:defs.bzl", "image")
+load("//:tine.lock.json", _pins = "value")
+
+# Without this everything below would be built for every distribution that tine knows.
+_FEDORA = distribution.for_package()["fedora"]["distribution"]
+
+# Fedora does not package varlink-httpd and its client varlinkctl-http.
+git.fetch(
+    name = "varlink-http-bridge.git",
+    repo = _pins["varlink-http-bridge"]["repository"],
+    rev = _pins["varlink-http-bridge"]["commit"],
+    sub_targets = [
+        "data/varlink-httpd-vsock.socket",
+        "data/varlink-httpd.service.in",
+    ],
+)
+
+cargo.package(
+    name = "varlink-http-bridge",
+    binaries = [
+        "varlink-httpd",
+        "varlinkctl-http",
+    ],
+    buildroot_packages = ["openssl-devel"],
+    distro = _FEDORA,
+    src = ":varlink-http-bridge.git",
+)
+
+image.substitute(
+    name = "varlink-httpd.service",
+    src = ":varlink-http-bridge.git[data/varlink-httpd.service.in]",
+    replacements = {"@bindir@": "/usr/bin"},
+)
+
+# Fedora builds systemd without -Dvarlink-sftp=true, so take these units from its source.
+git.fetch(
+    name = "systemd.git",
+    repo = _pins["systemd"]["repository"],
+    rev = _pins["systemd"]["commit"],
+    sub_targets = [
+        "units/varlink-sftp-root.service.in",
+        "units/varlink-sftp-root.socket.in",
+    ],
+)
+
+[
+    image.substitute(
+        name = unit,
+        src = ":systemd.git[units/{}.in]".format(unit),
+        replacements = {"{{SFTP_SERVER}}": "/usr/libexec/openssh/sftp-server"},
+    )
+    for unit in ["varlink-sftp-root.service", "varlink-sftp-root.socket"]
+]
+
+# A stock Fedora with an ssh server and varlink-httpd, to boot in the tests.
+image.disk(
+    name = "image",
+    distro = _FEDORA,
+    package_sets = ["bootable"],
+    packages = ["openssh-server"],
+    ops = [
+        image.ops.copy(":varlink-http-bridge[varlink-httpd]", "/usr/bin/varlink-httpd"),
+        image.ops.copy(":varlink-httpd.service", "/usr/lib/systemd/system/varlink-httpd.service"),
+        image.ops.copy(
+            ":varlink-http-bridge.git[data/varlink-httpd-vsock.socket]",
+            "/usr/lib/systemd/system/varlink-httpd-vsock.socket",
+        ),
+        image.ops.copy(":varlink-sftp-root.service", "/usr/lib/systemd/system/varlink-sftp-root.service"),
+        image.ops.copy(":varlink-sftp-root.socket", "/usr/lib/systemd/system/varlink-sftp-root.socket"),
+        # The first boot applies the presets, which would undo a plain `systemctl enable`.
+        image.ops.copy("10-barrage.preset", "/usr/lib/systemd/system-preset/10-barrage.preset"),
+    ],
+    definitions = image.DEFAULT_ROOT_PARTITIONS,
+    cmdline = [
+        "root=dissect",
+        "rw",
+        # The first boot would otherwise wait for someone to pick a timezone.
+        "systemd.firstboot=headless",
+    ],
+)
