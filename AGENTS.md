@@ -16,6 +16,8 @@ The tools come from a pinned box that `bin/tine` builds, so nothing has to be in
 - **Run all unit tests:** `bin/tine unittest`
 - **Run specific tests:** `bin/tine unittest test_framework.py` or `bin/tine unittest test_framework.py::TestClassName::test_method`,
   with paths relative to `tests/`
+- **Run the tests that boot a VM:** `bin/tine integration`, with the same selection as `unittest`. They are skipped
+  without `/dev/kvm`.
 - **Run one check only:** `bin/tine buck test //:mypy`
 - **Open a shell in the box:** `bin/tine box`
 

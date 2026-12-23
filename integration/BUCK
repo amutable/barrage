@@ -5,6 +5,7 @@ load("@tine//distribution:defs.bzl", "distribution")
 load("@tine//git:defs.bzl", "git")
 load("@tine//image:defs.bzl", "image")
 load("//:tine.lock.json", _pins = "value")
+load(":defs.bzl", "vm_test")
 
 # Without this everything below would be built for every distribution that tine knows.
 _FEDORA = distribution.for_package()["fedora"]["distribution"]
@@ -82,4 +83,10 @@ image.disk(
         # The first boot would otherwise wait for someone to pick a timezone.
         "systemd.firstboot=headless",
     ],
+)
+
+vm_test(
+    name = "integration",
+    image = ":image",
+    varlinkctl_http = ":varlink-http-bridge[varlinkctl-http]",
 )
