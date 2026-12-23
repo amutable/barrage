@@ -771,7 +771,7 @@ class TestSingletonDependencies(AsyncTestCase):
             b = singleton(_B)
 
         # Patch _B to create the cycle now that _A exists.
-        _B.a = singleton(_A)  # type: ignore[attr-defined,ty:unresolved-attribute]
+        _B.a = singleton(_A)  # type: ignore[attr-defined,ty:missing-attribute]
 
         class _Inner(AsyncTestCase):
             __test__ = False
@@ -802,7 +802,7 @@ class TestSingletonDependencies(AsyncTestCase):
             b = singleton(_B)
 
         # Patch _C to close the cycle now that _A exists.
-        _C.a = singleton(_A)  # type: ignore[attr-defined,ty:unresolved-attribute]
+        _C.a = singleton(_A)  # type: ignore[attr-defined,ty:missing-attribute]
 
         class _Inner(AsyncTestCase):
             __test__ = False
