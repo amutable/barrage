@@ -26,3 +26,9 @@ jobs:
 
       - name: Run tests
         run: bin/tine unittest
+
+      - name: Run VM tests
+        run: |
+          # The tests are skipped without KVM, which should not go unnoticed here.
+          test -w /dev/kvm
+          bin/tine integration
