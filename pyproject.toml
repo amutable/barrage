@@ -20,7 +20,7 @@ readme = "README.md"
 requires-python = ">=3.12"
 
 [project.scripts]
-mkosi = "barrage.__main__:main"
+barrage = "barrage.__main__:main"
 
 [tool.setuptools]
 packages = [
