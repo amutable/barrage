@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 import asyncio
 import io
+from collections import Counter
 from dataclasses import dataclass
 from enum import Enum, auto
 from typing import Protocol
@@ -250,6 +251,11 @@ class AsyncTestResult:
                         buf.write(colored_separator("-", 70, color=color) + "\n")
                         _write_captured_output(buf, r, indent="", color=color)
                         buf.write("\n")
+
+        # Say why tests were skipped, once per reason
+        if verbosity >= 1:
+            for reason, count in Counter(r.message for r in self.skipped).items():
+                buf.write(f"Skipped {count} test(s): {reason}\n")
 
         # Summary
         buf.write(
