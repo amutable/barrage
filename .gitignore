@@ -4,3 +4,14 @@ mkosi.tools/
 mkosi.tools.manifest
 .mkosi-private
 __pycache__/
+
+# Buck output and machine-local tine config
+buck-out/
+/.buck/
+/.buckconfig.*.tmp
+/.buckconfig.local
+/.buckconfig.local.*.tmp
+/tine.local.toml
+
+# The tine checkout bin/tine keeps at the pinned commit
+/tine/
