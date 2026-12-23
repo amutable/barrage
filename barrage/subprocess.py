@@ -43,7 +43,7 @@ import os
 import pty
 import subprocess
 import sys
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncGenerator, Sequence
 from contextlib import ExitStack, asynccontextmanager
 from io import TextIOWrapper
 from typing import IO, TextIO
@@ -163,7 +163,7 @@ async def spawn(
     env: dict[str, str] | None = None,
     cwd: str | os.PathLike[str] | None = None,
     check: bool = True,
-) -> AsyncIterator[asyncio.subprocess.Process]:
+) -> AsyncGenerator[asyncio.subprocess.Process]:
     """Start a subprocess, yield it, and guarantee cleanup on exit.
 
     This is an **async context manager**.  The child process is killed
