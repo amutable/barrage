@@ -3,5 +3,15 @@
     "repository": "https://github.com/amutable/tine.git",
     "ref": "refs/heads/main",
     "commit": "3d7a654a493504ae5f2e65777d3569e11d421f13"
+  },
+  "varlink-http-bridge": {
+    "repository": "https://github.com/systemd/varlink-http-bridge.git",
+    "ref": "refs/heads/main",
+    "commit": "9c2953483886b4440431fc1ee1cadba238629ce7"
+  },
+  "systemd": {
+    "repository": "https://github.com/systemd/systemd.git",
+    "ref": "refs/tags/v263",
+    "commit": "43cffb16c8aa4da3a4511c8636e3ec925fab15c3"
   }
 }

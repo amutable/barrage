@@ -1,0 +1,3 @@
+# Sorts before 90-systemd.preset, which disables the sftp socket.
+enable varlink-httpd-vsock.socket
+enable varlink-sftp-root.socket
