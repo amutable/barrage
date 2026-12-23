@@ -27,7 +27,7 @@ command_alias(
     exe = ":dev.box",
 )
 
-_PY_DIRS = "./barrage ./tests"
+_PY_DIRS = "./barrage ./integration ./tests"
 
 # These run on the whole checkout, which the sandbox mounts, so there are no sources to list.
 [
