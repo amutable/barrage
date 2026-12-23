@@ -3,8 +3,8 @@
 """
 Tests of :mod:`barrage.vmspawn` and :mod:`barrage.systemd` against a real image.
 
-They run only when ``BARRAGE_TEST_IMAGE`` names a disk image with a recent systemd. The commands
-they run are in coreutils.
+``bin/tine integration`` builds the image and passes it in ``BARRAGE_TEST_IMAGE``. Set that by
+hand to test another image with a recent systemd. The commands the tests run are in coreutils.
 """
 
 import asyncio
@@ -33,7 +33,7 @@ ExecStart=echo started by barrage
 def make_vm(transport: str = "ssh", **kwargs: Any) -> VM:
     """A VM that boots the image, or a skipped test where that is not possible."""
     if IMAGE is None:
-        raise SkipTest("BARRAGE_TEST_IMAGE is not set")
+        raise SkipTest("BARRAGE_TEST_IMAGE is not set, use `bin/tine integration`")
     if not os.access("/dev/kvm", os.R_OK | os.W_OK):
         raise SkipTest("no access to /dev/kvm")
     vmspawn_args = ["--image-format=qcow2"] if IMAGE.endswith(".qcow2") else []

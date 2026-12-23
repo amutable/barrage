@@ -11,6 +11,11 @@ description = "format and fix the source tree"
 cwd = "."
 steps = [["buck", "run", "//:fmt"]]
 
+[commands.integration]
+description = "boot a Fedora image and run barrage's VM helpers against it"
+cwd = "."
+script = 'exec bin/tine buck test //integration ${1:+-- --test-arg "$@"}'
+
 [commands.test]
 description = "run every check and test"
 steps = [["buck", "test", "//..."]]
