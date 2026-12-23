@@ -3,32 +3,48 @@
 """
 Tests of :mod:`barrage.vmspawn` and :mod:`barrage.systemd` against a real image.
 
-They run only when ``BARRAGE_TEST_IMAGE`` names a disk image with a recent systemd, and boot
-it once for each transport in ``BARRAGE_TEST_TRANSPORTS`` (``ssh`` by default, also
-``varlink-http``). ``BARRAGE_TEST_VMSPAWN_ARGS`` adds arguments for vmspawn, such as
-``--image-format=qcow2``. The commands they run are in coreutils.
+They run only when ``BARRAGE_TEST_IMAGE`` names a disk image with a recent systemd. The commands
+they run are in coreutils.
 """
 
 import asyncio
 import os
-import shlex
 import subprocess
 from collections.abc import Callable
-from typing import ClassVar
+from typing import Any, ClassVar
 
 from barrage import PIPE, MonitoredTestCase, SkipTest, run, varlink
 from barrage.systemd import Transport
 from barrage.vmspawn import VM, ssh_transport, varlink_http_transport
 
 IMAGE = os.environ.get("BARRAGE_TEST_IMAGE")
-TRANSPORTS = os.environ.get("BARRAGE_TEST_TRANSPORTS", "ssh").split(",")
-VMSPAWN_ARGS = shlex.split(os.environ.get("BARRAGE_TEST_VMSPAWN_ARGS", ""))
+TRANSPORTS: dict[str, Callable[[VM], Transport]] = {
+    "ssh": ssh_transport,
+    "varlink-http": varlink_http_transport,
+}
 
 UNIT = """\
 [Service]
 Type=oneshot
 ExecStart=echo started by barrage
 """
+
+
+def make_vm(transport: str = "ssh", **kwargs: Any) -> VM:
+    """A VM that boots the image, or a skipped test where that is not possible."""
+    if IMAGE is None:
+        raise SkipTest("BARRAGE_TEST_IMAGE is not set")
+    if not os.access("/dev/kvm", os.R_OK | os.W_OK):
+        raise SkipTest("no access to /dev/kvm")
+    vmspawn_args = ["--image-format=qcow2"] if IMAGE.endswith(".qcow2") else []
+    # Buck kills a test after 10 minutes, so give up earlier to still see what the VM did.
+    return VM(
+        IMAGE,
+        transport=TRANSPORTS[transport],
+        vmspawn_args=vmspawn_args,
+        boot_timeout=300,
+        **kwargs,
+    )
 
 
 class _ImageTests(MonitoredTestCase):
@@ -39,14 +55,7 @@ class _ImageTests(MonitoredTestCase):
     @classmethod
     async def setUpClass(cls) -> None:
         await super().setUpClass()
-        if IMAGE is None:
-            raise SkipTest("BARRAGE_TEST_IMAGE is not set")
-        if cls.TRANSPORT not in TRANSPORTS:
-            raise SkipTest(f"{cls.TRANSPORT} is not in BARRAGE_TEST_TRANSPORTS")
-        transport: Callable[[VM], Transport] = (
-            ssh_transport if cls.TRANSPORT == "ssh" else varlink_http_transport
-        )
-        vm = VM(IMAGE, transport=transport, vmspawn_args=VMSPAWN_ARGS, label=cls.__name__)
+        vm = make_vm(cls.TRANSPORT, label=cls.__name__)
         cls.vm, _ = await cls.monitor_async_context(vm)
 
     async def test_call(self) -> None:
@@ -117,12 +126,11 @@ class _ImageTests(MonitoredTestCase):
         self.assertFalse(await self.vm.exists("/var/tmp/barrage/a"))
 
     async def test_ssh(self) -> None:
-        if self.TRANSPORT != "ssh":
-            self.skipTest("the image may have no ssh server")
         result = await run([*self.vm.ssh_command(), "echo", "hello"], stdout=PIPE)
         self.assertEqual(result.stdout, b"hello\n")
 
 
+# TODO: Add support for parametrized tests in barrage to simplify this.
 class TestImageSsh(_ImageTests):
     __test__ = True
     TRANSPORT = "ssh"
@@ -135,9 +143,7 @@ class TestImageVarlinkHttp(_ImageTests):
 
 class TestReboot(MonitoredTestCase):
     async def test_reboot(self) -> None:
-        if IMAGE is None:
-            self.skipTest("BARRAGE_TEST_IMAGE is not set")
-        vm, _ = await self.monitor_async_context(VM(IMAGE, vmspawn_args=VMSPAWN_ARGS))
+        vm, _ = await self.monitor_async_context(make_vm())
         before = await vm.boot_id()
         await vm.write_text("/var/tmp/barrage-marker", "kept")
         await vm.reboot()
@@ -158,12 +164,10 @@ ExecStart=systemctl --version
 
 class TestExitStatus(MonitoredTestCase):
     async def test_wait(self) -> None:
-        if IMAGE is None:
-            self.skipTest("BARRAGE_TEST_IMAGE is not set")
         credentials = {
             "systemd.extra-unit.barrage-exit.service": EXIT_UNIT,
             "systemd.unit-dropin.basic.target": "[Unit]\nWants=barrage-exit.service\n",
         }
-        vm = VM(IMAGE, vmspawn_args=VMSPAWN_ARGS, credentials=credentials, expect_exit=True)
+        vm = make_vm(credentials=credentials, expect_exit=True)
         vm, _ = await self.monitor_async_context(vm)
-        self.assertEqual(await vm.wait(timeout=600), 42)
+        self.assertEqual(await vm.wait(timeout=300), 42)
