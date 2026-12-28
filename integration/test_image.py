@@ -42,6 +42,9 @@ def make_vm(transport: str = "ssh", **kwargs: Any) -> VM:
         IMAGE,
         transport=TRANSPORTS[transport],
         vmspawn_args=vmspawn_args,
+        # Unused, but keeps an idle QEMU from missing that a TPM command finished:
+        # https://gitlab.com/qemu-project/qemu/-/issues/4581
+        qemu_args=["-netdev", "user,id=wakeup0"],
         boot_timeout=300,
         **kwargs,
     )
