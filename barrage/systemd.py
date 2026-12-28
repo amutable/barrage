@@ -189,6 +189,9 @@ class Machine:
                 while True:
                     # The guest is unreachable while it shuts down and boots.
                     try:
+                        # Leave hostnamed alone until PID 1 is done starting up. It asks polkit about
+                        # callers that are not root, such as varlink-httpd, and blocks while there is
+                        # no dbus yet. If the boot is waiting for hostnamed too, that is a deadlock.
                         manager = await self.call("io.systemd.Manager.Describe")
                         if manager["runtime"].get("FinishTimestamp") is None:
                             waiting_for = "startup to finish"
