@@ -221,7 +221,10 @@ class VM(Machine):
     @contextlib.asynccontextmanager
     async def _spawn(self, env: dict[str, str]) -> AsyncGenerator[asyncio.subprocess.Process]:
         argv = self._argv()
-        print(f"[{self.name}] {shlex.join(argv)}")
+        command = shlex.join(argv)
+        if extra := env.get("SYSTEMD_VMSPAWN_QEMU_EXTRA"):
+            command = f"SYSTEMD_VMSPAWN_QEMU_EXTRA={shlex.quote(extra)} {command}"
+        print(f"[{self.name}] {command}")
         try:
             async with spawn(argv, env=env, stdout=PIPE, stderr=STDOUT, check=False) as vmspawn:
                 self._vmspawn = vmspawn

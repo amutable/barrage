@@ -15,7 +15,7 @@ import secrets
 import subprocess
 import tempfile
 from collections.abc import AsyncGenerator, AsyncIterator, Iterable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import AbstractAsyncContextManager, AsyncExitStack, asynccontextmanager
 from pathlib import Path
 from typing import Any, Protocol
 
@@ -158,11 +158,22 @@ class Machine:
                 return await conn.call(method, parameters)
 
     async def more(
-        self, method: str, parameters: Mapping[str, Any] | None = None
+        self, method: str, parameters: Mapping[str, Any] | None = None, *, timeout: float | None = 30
     ) -> AsyncIterator[dict[str, Any]]:
-        """Call ``method`` with ``more`` and yield every reply."""
-        async with self.transport.varlink(method.rpartition(".")[0]) as conn:
-            async for reply in conn.more(method, parameters):
+        """Call ``method`` with ``more`` and yield every reply.
+
+        ``timeout`` is for each reply, not for all of them. Use ``None`` to follow something that
+        can stay quiet for longer."""
+        async with AsyncExitStack() as stack:
+            async with asyncio.timeout(timeout):
+                conn = await stack.enter_async_context(self.transport.varlink(method.rpartition(".")[0]))
+            replies = conn.more(method, parameters)
+            while True:
+                # Only time the wait for a reply, not what the caller does with it.
+                async with asyncio.timeout(timeout):
+                    reply = await anext(replies, None)
+                if reply is None:
+                    return
                 yield reply
 
     async def boot_id(self) -> str:
@@ -178,6 +189,9 @@ class Machine:
                 while True:
                     # The guest is unreachable while it shuts down and boots.
                     try:
+                        # Leave hostnamed alone until PID 1 is done starting up. It asks polkit about
+                        # callers that are not root, such as varlink-httpd, and blocks while there is
+                        # no dbus yet. If the boot is waiting for hostnamed too, that is a deadlock.
                         manager = await self.call("io.systemd.Manager.Describe")
                         if manager["runtime"].get("FinishTimestamp") is None:
                             waiting_for = "startup to finish"
