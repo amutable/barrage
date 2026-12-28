@@ -2,8 +2,12 @@
 
 """Tests for the parts of :mod:`barrage.systemd` that need no guest."""
 
+import asyncio
+import socket
 import tempfile
 import typing
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +22,26 @@ from barrage.systemd import (
     _quote,
     journal_text,
 )
+from barrage.varlink import Connection
+
+
+class _FakeTransport(SshTransport):
+    """Answers any call with ``replies``, and then goes quiet."""
+
+    def __init__(self, replies: bytes) -> None:
+        super().__init__([])
+        self._replies = replies
+
+    @asynccontextmanager
+    async def varlink(self, interface: str) -> AsyncGenerator[Connection]:
+        ours, theirs = socket.socketpair()
+        with theirs:
+            theirs.sendall(self._replies)
+            reader, writer = await asyncio.open_unix_connection(sock=ours)
+            try:
+                yield Connection(reader, writer)
+            finally:
+                writer.close()
 
 
 class TestMachine(AsyncTestCase, concurrent=True):
@@ -25,6 +49,22 @@ class TestMachine(AsyncTestCase, concurrent=True):
         with self.assertRaises(RuntimeError) as cm:
             await Machine().boot_id()
         self.assertIn("no transport", str(cm.exception))
+
+    async def test_more(self) -> None:
+        machine = Machine(
+            _FakeTransport(b'{"parameters": {"n": 1}, "continues": true}\0{"parameters": {"n": 2}}\0')
+        )
+        self.assertEqual([r async for r in machine.more("org.example.Count")], [{"n": 1}, {"n": 2}])
+
+    async def test_more_timeout(self) -> None:
+        machine = Machine(_FakeTransport(b'{"parameters": {"n": 1}, "continues": true}\0'))
+        replies = machine.more("org.example.Count", timeout=0.1)
+        self.assertEqual(await anext(replies), {"n": 1})
+        # Only waiting for a reply counts, not what the caller does in between.
+        await asyncio.sleep(0.2)
+        async with asyncio.timeout(10):
+            with self.assertRaises(TimeoutError):
+                await anext(replies)
 
     async def test_quote(self) -> None:
         # PID 1 refuses a unit description with control characters in it.
